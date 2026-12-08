@@ -1,6 +1,6 @@
 /*******************************************************************************
- * Copyright (c) 2021, 2023 Primetals Technologies GmbH, 
- *                          Martin Erich Jobst
+ * Copyright (c) 2021 Primetals Technologies GmbH,
+ *                    Martin Erich Jobst
  *
  * This program and the accompanying materials are made available under the
  * terms of the Eclipse Public License 2.0 which is available at
@@ -1029,7 +1029,7 @@ public class STCoreSemanticSequencer extends AbstractDelegatingSemanticSequencer
 	 *     STRepeatArrayInitElement returns STRepeatArrayInitElement
 	 *
 	 * Constraint:
-	 *     (repetitions=INT initExpressions+=STInitializerExpression initExpressions+=STInitializerExpression*)
+	 *     (repetitions=INT initExpressions+=STArrayInitElement initExpressions+=STArrayInitElement*)
 	 * </pre>
 	 */
 	protected void sequence_STRepeatArrayInitElement(ISerializationContext context, STRepeatArrayInitElement semanticObject) {

@@ -39,6 +39,7 @@ public final class Messages extends NLS {
 	public static String STCoreValidator_TruncatingLiteralConversion;
 	public static String STCoreValidator_Argument_Not_Assignable;
 	public static String STCoreValidator_Assignment_Invalid_Left_Side;
+	public static String STCoreValidator_AssignmentInExpression;
 	public static String STCoreValidator_Attempting_To_Call_Standard_Function_With_Formal_Arguments;
 	public static String STCoreValidator_AttemptingToModifyControlVariable;
 	public static String STCoreValidator_Feature_Not_Callable;
@@ -72,9 +73,11 @@ public final class Messages extends NLS {
 	public static String STCoreValidator_NonComparableTypes;
 	public static String STCoreValidator_NonConstantExpressionInVariableDeclaration;
 	public static String STCoreValidator_NoSideEffects;
+	public static String STCoreValidator_Numeric;
 	public static String STCoreValidator_MaxLengthTypeInvalid;
 	public static String STCoreValidator_TooManyIndicesGiven;
 	public static String STCoreValidator_ArrayIndexOutOfBounds;
+	public static String STCoreValidator_ArrayInitializerRepeatCountZero;
 	public static String STCoreValidator_Literal_Requires_Type_Specifier;
 	public static String STCoreValidator_String_Literal_Truncated;
 	public static String STCoreValidator_StringIndexOutOfBounds;
@@ -87,6 +90,7 @@ public final class Messages extends NLS {
 	public static String STCoreValidator_ControlFlowStatementNeedsToBeInsideALoop;
 	public static String STCoreValidator_ArrayAccessReceiverIsInvalid;
 	public static String STCoreValidator_PackageNameMismatch;
+	public static String STCoreValidator_PackageNameTypeMismatch;
 
 	public static String STCoreVariableUsageValidator_UnreadVariable;
 	public static String STCoreVariableUsageValidator_UnusedVariable;

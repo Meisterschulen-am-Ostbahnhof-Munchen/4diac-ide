@@ -38,6 +38,7 @@ import org.eclipse.fordiac.ide.model.data.DataType;
 import org.eclipse.fordiac.ide.model.data.DirectlyDerivedType;
 import org.eclipse.fordiac.ide.model.data.ErrorDataType;
 import org.eclipse.fordiac.ide.model.datatype.helper.InternalAttributeDeclarations;
+import org.eclipse.fordiac.ide.model.datatype.helper.TypeDeclarationParser;
 import org.eclipse.fordiac.ide.model.errormarker.FordiacErrorMarker;
 import org.eclipse.fordiac.ide.model.eval.variable.VariableOperations;
 import org.eclipse.fordiac.ide.model.helpers.ImportHelper;
@@ -45,10 +46,12 @@ import org.eclipse.fordiac.ide.model.helpers.PackageNameHelper;
 import org.eclipse.fordiac.ide.model.libraryElement.Attribute;
 import org.eclipse.fordiac.ide.model.libraryElement.BaseFBType;
 import org.eclipse.fordiac.ide.model.libraryElement.ECTransition;
+import org.eclipse.fordiac.ide.model.libraryElement.FBNetwork;
 import org.eclipse.fordiac.ide.model.libraryElement.FBNetworkElement;
 import org.eclipse.fordiac.ide.model.libraryElement.Import;
 import org.eclipse.fordiac.ide.model.libraryElement.LibraryElement;
 import org.eclipse.fordiac.ide.model.libraryElement.LibraryElementPackage;
+import org.eclipse.fordiac.ide.model.libraryElement.TypedSubApp;
 import org.eclipse.fordiac.ide.model.libraryElement.VarDeclaration;
 import org.eclipse.fordiac.ide.model.value.TypedValueConverter;
 import org.eclipse.fordiac.ide.structuredtextalgorithm.resource.STAlgorithmResource;
@@ -162,7 +165,9 @@ public class STAlgorithmInitialValueBuilderParticipant implements IXtextBuilderP
 			}
 			switch (allContents.next()) {
 			case final FBNetworkElement fbNetworkElement when fbNetworkElement.isMapped()
-					&& fbNetworkElement.getMapping().getTo() == fbNetworkElement -> allContents.prune();
+					&& fbNetworkElement.getMapping().getTo() == fbNetworkElement ->
+				allContents.prune();
+			case final FBNetwork network when network.eContainer() instanceof TypedSubApp -> allContents.prune();
 			case final Attribute attribute -> {
 				validateType(attribute, delta, typeUsageCollector, ignoreWarnings, context, monitor);
 				validateValue(attribute, delta, typeUsageCollector, variableUsageValidator, ignoreWarnings, context,
@@ -199,7 +204,8 @@ public class STAlgorithmInitialValueBuilderParticipant implements IXtextBuilderP
 		}
 		final List<Issue> issues = new ArrayList<>();
 		if (varDeclaration.getType() instanceof AnyType) {
-			if (varDeclaration.isArray()) {
+			if (varDeclaration.isArray()
+					&& !TypeDeclarationParser.isValidSimpleTypeDeclaration(varDeclaration.getArraySizeString())) {
 				validate(varDeclaration.getArraySize(), delta, typeUsageCollector, variableUsageValidator, issues,
 						context);
 				issues.replaceAll(issue -> ValidationUtil.convertToModelIssue(issue, varDeclaration.getArraySize()));
@@ -229,7 +235,7 @@ public class STAlgorithmInitialValueBuilderParticipant implements IXtextBuilderP
 		}
 		// only track usage if the type is an error type; it is already reported
 		// elsewhere, so parsing the value against it would only add a misleading marker
-		if (isErrorType((DataType) varDeclaration.getType())) {
+		if (isErrorType(varDeclaration.getType())) {
 			validate(varDeclaration.getValue(), delta, typeUsageCollector, variableUsageValidator, new ArrayList<>(),
 					context);
 			return;

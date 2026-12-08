@@ -39,6 +39,7 @@ import org.eclipse.fordiac.ide.model.value.StructValueConverter;
 import org.eclipse.fordiac.ide.model.value.TypedValueConverter;
 import org.eclipse.fordiac.ide.model.value.ValueConverter;
 import org.eclipse.fordiac.ide.model.value.WStringValueConverter;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -137,6 +138,19 @@ class ValueConverterTest {
 						List.of(BigInteger.valueOf(1), BigInteger.valueOf(2), BigInteger.valueOf(3),
 								BigInteger.valueOf(1), BigInteger.valueOf(2), BigInteger.valueOf(3)),
 						"[2(1,2,3)]"), //
+				arguments(new ArrayValueConverter<>(NumericValueConverter.INSTANCE),
+						List.of(BigInteger.valueOf(1), BigInteger.valueOf(1), BigInteger.valueOf(1),
+								BigInteger.valueOf(1), BigInteger.valueOf(1), BigInteger.valueOf(1)),
+						"[2(3(1))]"), //
+				arguments(new ArrayValueConverter<>(NumericValueConverter.INSTANCE),
+						List.of(BigInteger.ONE, BigInteger.TWO, BigInteger.TWO, BigInteger.TWO, BigInteger.valueOf(4),
+								BigInteger.ONE, BigInteger.TWO, BigInteger.TWO, BigInteger.TWO, BigInteger.valueOf(4),
+								BigInteger.valueOf(5)),
+						"[2(1,3(2),4),5]"), //
+				arguments(new ArrayValueConverter<>(NumericValueConverter.INSTANCE),
+						List.of(BigInteger.valueOf(16), BigInteger.valueOf(2), BigInteger.valueOf(2),
+								BigInteger.valueOf(3)),
+						"[16#10, 2 (2), 3]"), //
 				arguments(new ArrayValueConverter<>(StringValueConverter.INSTANCE), List.of("abc", "ab,xy", "ab,',xy"),
 						"['abc','ab,xy','ab,$',xy']"), //
 				arguments(new ArrayValueConverter<>(new TypedValueConverter(ElementaryTypes.TIME)),
@@ -154,40 +168,52 @@ class ValueConverterTest {
 						"[4"), //
 				arguments(new ArrayValueConverter<>(NumericValueConverter.INSTANCE), IllegalArgumentException.class,
 						"[17,4]error"), //
+				arguments(new ArrayValueConverter<>(NumericValueConverter.INSTANCE), IllegalArgumentException.class,
+						"[0(1,2,3)]"), //
+				arguments(new ArrayValueConverter<>(NumericValueConverter.INSTANCE), IllegalArgumentException.class,
+						"[100(0(1,2,3))]"), //
+				arguments(new ArrayValueConverter<>(NumericValueConverter.INSTANCE), IllegalArgumentException.class,
+						"[2(1,)]"), //
+				arguments(new ArrayValueConverter<>(NumericValueConverter.INSTANCE), IllegalArgumentException.class,
+						"[2(1]"), //
+				arguments(new ArrayValueConverter<>(NumericValueConverter.INSTANCE), IllegalArgumentException.class,
+						"[2(1,3(2),4]"), //
+				arguments(new ArrayValueConverter<>(NumericValueConverter.INSTANCE), IllegalArgumentException.class,
+						"[2(1)3]"), //
 				arguments(
 						named("StructValueConverter [NumericValueConverter]",
-								new StructValueConverter(unused -> NumericValueConverter.INSTANCE)),
+								new StructValueConverter(_ -> NumericValueConverter.INSTANCE)),
 						named("{a=17, b=4}", Map.of("a", BigInteger.valueOf(17), "b", BigInteger.valueOf(4))),
 						"(a:=17,b:=4)"), //
 				arguments(
 						named("StructValueConverter [StringValueConverter]",
-								new StructValueConverter(unused -> StringValueConverter.INSTANCE)),
+								new StructValueConverter(_ -> StringValueConverter.INSTANCE)),
 						named("{a=ab,xy, b=ab,',xy}", Map.of("a", "ab,xy", "b", "ab,',xy")),
 						"(a:='ab,xy',b:='ab,$',xy')"), //
 				arguments(
 						named("StructValueConverter [TimeValueConverter]",
-								new StructValueConverter(unused -> new TypedValueConverter(ElementaryTypes.TIME))),
+								new StructValueConverter(_ -> new TypedValueConverter(ElementaryTypes.TIME))),
 						named("{a=T#0ns, b=T#17d4m21.42s}",
 								Map.of("a", Duration.ZERO, "b", Duration.ofDays(17).plusMinutes(4).plusSeconds(21))),
 						"(a:=T#0ns, b:=T#17d4m21s)"), //
 				arguments(
 						named("StructValueConverter [ArrayValueConverter [StringValueConverter]]",
 								new StructValueConverter(
-										unused -> new ArrayValueConverter<>(StringValueConverter.INSTANCE))),
+										_ -> new ArrayValueConverter<>(StringValueConverter.INSTANCE))),
 						named("{a=[abc, ab,xy, ab,',xy], b=[test, value]}",
 								Map.of("a", List.of("abc", "ab,xy", "ab,',xy"), "b", List.of("test", "value"))),
 						"(a:=['abc','ab,xy','ab,$',xy'],b:=['test','value'])"), //
 				arguments(
 						named("StructValueConverter [NumericValueConverter]",
-								new StructValueConverter(unused -> NumericValueConverter.INSTANCE)),
+								new StructValueConverter(_ -> NumericValueConverter.INSTANCE)),
 						IllegalArgumentException.class, ""), //
 				arguments(
 						named("StructValueConverter [NumericValueConverter]",
-								new StructValueConverter(unused -> NumericValueConverter.INSTANCE)),
+								new StructValueConverter(_ -> NumericValueConverter.INSTANCE)),
 						IllegalArgumentException.class, "(a:=invalid,b:=4)"), //
 				arguments(
 						named("StructValueConverter [NumericValueConverter]",
-								new StructValueConverter(unused -> NumericValueConverter.INSTANCE)),
+								new StructValueConverter(_ -> NumericValueConverter.INSTANCE)),
 						IllegalArgumentException.class, "(a:=17,b:=4)error") //
 		);
 	}
@@ -214,6 +240,14 @@ class ValueConverterTest {
 			assertEquals(expected, converter.toValue(string));
 			assertEquals(expected, converter.toValue(new Scanner(string)));
 		}
+	}
+
+	@Test
+	void repeatProbeLeavesFollowingInputForCaller() {
+		final ArrayValueConverter<?> converter = new ArrayValueConverter<>(NumericValueConverter.INSTANCE);
+		final Scanner parsing = new Scanner("[1,2(3)],tail");
+		assertEquals(List.of(BigInteger.ONE, BigInteger.valueOf(3), BigInteger.valueOf(3)), converter.toValue(parsing));
+		assertEquals(",tail", parsing.findWithinHorizon(",tail", 0));
 	}
 
 	static Stream<Arguments> toStringTest() {
@@ -263,24 +297,24 @@ class ValueConverterTest {
 						List.of(Duration.ZERO, Duration.ofDays(17).plusMinutes(4).plusSeconds(21))), //
 				arguments(
 						named("StructValueConverter [NumericValueConverter]",
-								new StructValueConverter(unused -> NumericValueConverter.INSTANCE)),
+								new StructValueConverter(_ -> NumericValueConverter.INSTANCE)),
 						"(a := 17, b := 4)",
 						named("{a=17, b=4}", Map.of("a", BigInteger.valueOf(17), "b", BigInteger.valueOf(4)))), //
 				arguments(
 						named("StructValueConverter [StringValueConverter]",
-								new StructValueConverter(unused -> StringValueConverter.INSTANCE)),
+								new StructValueConverter(_ -> StringValueConverter.INSTANCE)),
 						"(a := 'ab,xy', b := 'ab,$',xy')",
 						named("{a=ab,xy, b=ab,',xy}", Map.of("a", "ab,xy", "b", "ab,',xy"))), //
 				arguments(
 						named("StructValueConverter [TimeValueConverter]",
-								new StructValueConverter(unused -> new TypedValueConverter(ElementaryTypes.TIME))),
+								new StructValueConverter(_ -> new TypedValueConverter(ElementaryTypes.TIME))),
 						"(a := T#0s, b := T#17d4m21s)",
 						named("{a=T#0ns, b=T#17d4m21s}",
 								Map.of("a", Duration.ZERO, "b", Duration.ofDays(17).plusMinutes(4).plusSeconds(21)))), //
 				arguments(
 						named("StructValueConverter [ArrayValueConverter [StringValueConverter]]",
 								new StructValueConverter(
-										unused -> new ArrayValueConverter<>(StringValueConverter.INSTANCE))),
+										_ -> new ArrayValueConverter<>(StringValueConverter.INSTANCE))),
 						"(a := ['abc', 'ab,xy', 'ab,$',xy'], b := ['test', 'value'])",
 						named("{a=[abc, ab,xy, ab,',xy], b=[test, value]}",
 								Map.of("a", List.of("abc", "ab,xy", "ab,',xy"), "b", List.of("test", "value"))))//

@@ -132,7 +132,7 @@ public abstract class StructuredTextEvaluator extends AbstractEvaluator {
 		this.name = name;
 		this.variables = Stream.concat(StreamSupport.stream(variables.spliterator(), false), Stream.of(context))
 				.filter(Objects::nonNull)
-				.collect(Collectors.toMap(Variable::getName, Function.identity(), (oldValue, newValue) -> newValue));
+				.collect(Collectors.toMap(Variable::getName, Function.identity(), (_, newValue) -> newValue));
 	}
 
 	@Override
@@ -229,7 +229,7 @@ public abstract class StructuredTextEvaluator extends AbstractEvaluator {
 		if (declaration.isArray()) {
 			if (declaration.getRanges().isEmpty()) {
 				return STCoreUtil.newArrayType(type,
-						declaration.getCount().stream().map(unused -> DataFactory.eINSTANCE.createSubrange()).toList());
+						declaration.getCount().stream().map(_ -> DataFactory.eINSTANCE.createSubrange()).toList());
 			}
 			final List<Subrange> subranges = new ArrayList<>(declaration.getRanges().size());
 			for (final STExpression range : declaration.getRanges()) {
@@ -299,27 +299,51 @@ public abstract class StructuredTextEvaluator extends AbstractEvaluator {
 		int index = 0;
 		final int size = value.size();
 		for (final STArrayInitElement elem : expression.getValues()) {
-			if (elem instanceof final STSingleArrayInitElement singleArrayInitElement) {
-				if (index >= size) {
-					return variable; // ignore excess initializers
-				}
-				evaluateInitializerExpression(value.getRaw(index), singleArrayInitElement.getInitExpression(),
-					explicitlyInitialized);
-				index++;
-			} else if (elem instanceof final STRepeatArrayInitElement repeatArrayInitElement) {
-				final int count = repeatArrayInitElement.getRepetitions().intValueExact();
-				for (int i = 0; i < count; i++) {
-					for (final STInitializerExpression initElement : repeatArrayInitElement.getInitExpressions()) {
-						if (index >= size) {
-							return variable; // ignore excess initializers
-						}
-						evaluateInitializerExpression(value.getRaw(index), initElement, explicitlyInitialized);
-						index++;
-					}
-				}
+			index = evaluateArrayInitElement(value, elem, explicitlyInitialized, index, size);
+			if (index < 0) {
+				break; // ignore excess initializers
 			}
 		}
 		return variable;
+	}
+
+	protected int evaluateArrayInitElement(final ArrayValue value, final STArrayInitElement elem,
+			final Set<Variable<?>> explicitlyInitialized, final int index, final int size) throws InterruptedException {
+		return switch (elem) {
+		case null -> index;
+		case final STSingleArrayInitElement singleArrayInitElement ->
+			evaluateArrayInitElement(value, singleArrayInitElement, explicitlyInitialized, index, size);
+		case final STRepeatArrayInitElement repeatArrayInitElement ->
+			evaluateArrayInitElement(value, repeatArrayInitElement, explicitlyInitialized, index, size);
+		default -> throw createUnsupportedOperationException(elem);
+		};
+	}
+
+	protected int evaluateArrayInitElement(final ArrayValue value, final STSingleArrayInitElement elem,
+			final Set<Variable<?>> explicitlyInitialized, int index, final int size) throws InterruptedException {
+		if (index >= size) {
+			return -1; // ignore excess initializers
+		}
+		evaluateInitializerExpression(value.getRaw(index), elem.getInitExpression(), explicitlyInitialized);
+		index++;
+		return index;
+	}
+
+	protected int evaluateArrayInitElement(final ArrayValue value, final STRepeatArrayInitElement elem,
+			final Set<Variable<?>> explicitlyInitialized, int index, final int size) throws InterruptedException {
+		final int count = elem.getRepetitions().intValueExact();
+		for (int i = 0; i < count; i++) {
+			for (final STArrayInitElement initElement : elem.getInitExpressions()) {
+				if (index >= size) {
+					return -1; // ignore excess initializers
+				}
+				index = evaluateArrayInitElement(value, initElement, explicitlyInitialized, index, size);
+				if (index < 0) {
+					return -1; // ignore excess initializers
+				}
+			}
+		}
+		return index;
 	}
 
 	protected Variable<?> evaluateInitializerExpression(final Variable<?> variable,
@@ -336,7 +360,7 @@ public abstract class StructuredTextEvaluator extends AbstractEvaluator {
 		final StructValue value = (StructValue) variable.getValue();
 		for (final STStructInitElement elem : expression.getValues()) {
 			evaluateInitializerExpression(value.get(elem.getVariable().getName()), elem.getValue(),
-				explicitlyInitialized);
+					explicitlyInitialized);
 		}
 		return variable;
 	}
@@ -762,9 +786,9 @@ public abstract class StructuredTextEvaluator extends AbstractEvaluator {
 				throw new EvaluatorArrayIndexOutOfBoundsException(indices, arrayValue.getType(), this);
 			}
 		}
-		case final StringValue unused -> new StringCharacterVariable((Variable<StringValue>) receiver,
+		case final StringValue _ -> new StringCharacterVariable((Variable<StringValue>) receiver,
 				ValueOperations.asInteger(evaluateExpression(expr.getIndex().getFirst())));
-		case final WStringValue unused -> new WStringCharacterVariable((Variable<WStringValue>) receiver,
+		case final WStringValue _ -> new WStringCharacterVariable((Variable<WStringValue>) receiver,
 				ValueOperations.asInteger(evaluateExpression(expr.getIndex().getFirst())));
 		case null, default -> throw createUnsupportedOperationException(receiver.getValue());
 		};

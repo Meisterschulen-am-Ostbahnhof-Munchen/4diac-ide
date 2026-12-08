@@ -1,6 +1,6 @@
 /*******************************************************************************
- * Copyright (c) 2022, 2023 Primetals Technologies Austria GmbH
- *                          Martin Erich Jobst
+ * Copyright (c) 2022 Primetals Technologies Austria GmbH
+ *                    Martin Erich Jobst
  *
  * This program and the accompanying materials are made available under the
  * terms of the Eclipse Public License 2.0 which is available at
@@ -1170,9 +1170,9 @@ ruleSTRepeatArrayInitElement returns [EObject current=null]
 		(
 			(
 				{
-					newCompositeNode(grammarAccess.getSTRepeatArrayInitElementAccess().getInitExpressionsSTInitializerExpressionParserRuleCall_2_0());
+					newCompositeNode(grammarAccess.getSTRepeatArrayInitElementAccess().getInitExpressionsSTArrayInitElementParserRuleCall_2_0());
 				}
-				lv_initExpressions_2_0=ruleSTInitializerExpression
+				lv_initExpressions_2_0=ruleSTArrayInitElement
 				{
 					if ($current==null) {
 						$current = createModelElementForParent(grammarAccess.getSTRepeatArrayInitElementRule());
@@ -1181,7 +1181,7 @@ ruleSTRepeatArrayInitElement returns [EObject current=null]
 						$current,
 						"initExpressions",
 						lv_initExpressions_2_0,
-						"org.eclipse.fordiac.ide.structuredtextcore.STCore.STInitializerExpression");
+						"org.eclipse.fordiac.ide.structuredtextcore.STCore.STArrayInitElement");
 					afterParserOrEnumRuleCall();
 				}
 			)
@@ -1194,9 +1194,9 @@ ruleSTRepeatArrayInitElement returns [EObject current=null]
 			(
 				(
 					{
-						newCompositeNode(grammarAccess.getSTRepeatArrayInitElementAccess().getInitExpressionsSTInitializerExpressionParserRuleCall_3_1_0());
+						newCompositeNode(grammarAccess.getSTRepeatArrayInitElementAccess().getInitExpressionsSTArrayInitElementParserRuleCall_3_1_0());
 					}
-					lv_initExpressions_4_0=ruleSTInitializerExpression
+					lv_initExpressions_4_0=ruleSTArrayInitElement
 					{
 						if ($current==null) {
 							$current = createModelElementForParent(grammarAccess.getSTRepeatArrayInitElementRule());
@@ -1205,7 +1205,7 @@ ruleSTRepeatArrayInitElement returns [EObject current=null]
 							$current,
 							"initExpressions",
 							lv_initExpressions_4_0,
-							"org.eclipse.fordiac.ide.structuredtextcore.STCore.STInitializerExpression");
+							"org.eclipse.fordiac.ide.structuredtextcore.STCore.STArrayInitElement");
 						afterParserOrEnumRuleCall();
 					}
 				)
@@ -5528,12 +5528,35 @@ ruleTime returns [AntlrDatatypeRuleToken current=new AntlrDatatypeRuleToken()]
 				newLeafNode(kw, grammarAccess.getTimeAccess().getHyphenMinusKeyword_0_1());
 			}
 		)?
-		this_TIME_VALUE_2=RULE_TIME_VALUE
+		(
+			this_TIME_PART_2=RULE_TIME_PART
+			{
+				$current.merge(this_TIME_PART_2);
+			}
+			{
+				newLeafNode(this_TIME_PART_2, grammarAccess.getTimeAccess().getTIME_PARTTerminalRuleCall_1());
+			}
+		)*
+		(
+			this_INT_3=RULE_INT
+			{
+				$current.merge(this_INT_3);
+			}
+			{
+				newLeafNode(this_INT_3, grammarAccess.getTimeAccess().getINTTerminalRuleCall_2_0());
+			}
+			kw=FullStop
+			{
+				$current.merge(kw);
+				newLeafNode(kw, grammarAccess.getTimeAccess().getFullStopKeyword_2_1());
+			}
+		)?
+		this_TIME_PART_5=RULE_TIME_PART
 		{
-			$current.merge(this_TIME_VALUE_2);
+			$current.merge(this_TIME_PART_5);
 		}
 		{
-			newLeafNode(this_TIME_VALUE_2, grammarAccess.getTimeAccess().getTIME_VALUETerminalRuleCall_1());
+			newLeafNode(this_TIME_PART_5, grammarAccess.getTimeAccess().getTIME_PARTTerminalRuleCall_3());
 		}
 	)
 ;
