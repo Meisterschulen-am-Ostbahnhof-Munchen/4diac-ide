@@ -32,6 +32,7 @@ import java.util.stream.Stream;
 import org.eclipse.emf.common.util.ECollections;
 import org.eclipse.fordiac.ide.model.data.DataFactory;
 import org.eclipse.fordiac.ide.model.data.DataType;
+import org.eclipse.fordiac.ide.model.data.DirectlyDerivedType;
 import org.eclipse.fordiac.ide.model.data.EnumeratedType;
 import org.eclipse.fordiac.ide.model.data.EnumeratedValue;
 import org.eclipse.fordiac.ide.model.data.StructuredType;
@@ -69,7 +70,15 @@ class TypedValueConverterTest {
 				arguments("BOOL", Boolean.FALSE, "FALSE"), //
 				arguments("INT", BigInteger.valueOf(17), "17"), //
 				arguments("INT", BigInteger.valueOf(17), "16#11"), //
+				arguments("INT", IllegalArgumentException.class, "UNKNOWN#17"), //
+				arguments("INT", IllegalArgumentException.class, "INT#"), //
+				arguments("INT", IllegalArgumentException.class, "INT##17"), //
+				arguments("INT", IllegalArgumentException.class, "INT  #17"), //
 				arguments("LREAL", BigDecimal.valueOf(3.1415), "3.1415"), //
+				arguments("CHAR", "I", "'I'"), //
+				arguments("WCHAR", "I", "\"I\""), //
+				arguments("CHAR", IllegalArgumentException.class, "'ID'"), //
+				arguments("WCHAR", IllegalArgumentException.class, "\"ID\""), //
 				arguments("STRING", NAME, "'4diac IDE'"), //
 				arguments("WSTRING", NAME, "\"4diac IDE\""), //
 				arguments("BOOL", Boolean.TRUE, "BOOL#TRUE"), //
@@ -77,6 +86,10 @@ class TypedValueConverterTest {
 				arguments("INT", BigInteger.valueOf(17), TEST_INT), //
 				arguments("INT", BigInteger.valueOf(17), "INT#16#11"), //
 				arguments("LREAL", BigDecimal.valueOf(3.1415), "LREAL#3.1415"), //
+				arguments("CHAR", "I", "CHAR#'I'"), //
+				arguments("WCHAR", "I", "WCHAR#\"I\""), //
+				arguments("CHAR", IllegalArgumentException.class, "CHAR#'ID'"), //
+				arguments("WCHAR", IllegalArgumentException.class, "WCHAR#\"ID\""), //
 				arguments("STRING", NAME, "STRING#'4diac IDE'"), //
 				arguments("WSTRING", NAME, "WSTRING#\"4diac IDE\""), //
 				arguments("BOOL", IllegalArgumentException.class, TEST_INT), //
@@ -160,12 +173,36 @@ class TypedValueConverterTest {
 		);
 	}
 
+	static Stream<Arguments> toValueStrictTest() {
+		return Stream.of(//
+				arguments("REAL", IllegalArgumentException.class, "17"), //
+				arguments("LREAL", IllegalArgumentException.class, "17"), //
+				arguments("REAL", IllegalArgumentException.class, "REAL#17"), //
+				arguments("LREAL", IllegalArgumentException.class, "LREAL#17"), //
+				arguments("ANY", IllegalArgumentException.class, "REAL#17"), //
+				arguments("ANY", IllegalArgumentException.class, "LREAL#17") //
+		);
+	}
+
 	@ParameterizedTest
 	@MethodSource
 	void toValueTest(final String typeName, final Object expected, final String string) {
 		final DataType type = typeLibrary.getDataTypeLibrary().getTypeIfExists(typeName);
 		assertNotNull(type, "type not found");
 		final TypedValueConverter converter = new TypedValueConverter(type);
+		assertValue(expected, string, converter);
+	}
+
+	@ParameterizedTest
+	@MethodSource({ "toValueTest", "toValueStrictTest" })
+	void toValueStrictTest(final String typeName, final Object expected, final String string) {
+		final DataType type = typeLibrary.getDataTypeLibrary().getTypeIfExists(typeName);
+		assertNotNull(type, "type not found");
+		final TypedValueConverter converter = new TypedValueConverter(type, true);
+		assertValue(expected, string, converter);
+	}
+
+	protected void assertValue(final Object expected, final String string, final TypedValueConverter converter) {
 		if (expected instanceof final Class<?> expectedClass && Throwable.class.isAssignableFrom(expectedClass)) {
 			assertThrowsExactly(expectedClass.asSubclass(Throwable.class), () -> converter.toValue(string));
 			assertThrowsExactly(expectedClass.asSubclass(Throwable.class),
@@ -189,6 +226,16 @@ class TypedValueConverterTest {
 	}
 
 	@Test
+	void prefixProbeLeavesFollowingInputForCaller() {
+		final TypedValueConverter converter = new TypedValueConverter(ElementaryTypes.BOOL);
+		for (final String literal : List.of("TRUE", "BOOL#TRUE")) {
+			final Scanner parsing = new Scanner(literal + ",tail");
+			assertEquals(Boolean.TRUE, converter.toValue(parsing));
+			assertEquals(",tail", parsing.findWithinHorizon(",tail", 0));
+		}
+	}
+
+	@Test
 	void toValueStringArrayTest() {
 		final DataType arrayType = TypeDeclarationParser.parseTypeDeclaration(ElementaryTypes.STRING, "0..1");
 		assertEquals(List.of("4diac", "IDE"), new TypedValueConverter(arrayType).toValue("['4diac', 'IDE']"));
@@ -202,6 +249,19 @@ class TypedValueConverterTest {
 		assertEquals(List.of("4diac", "IDE"), new TypedValueConverter(arrayType).toValue("[\"4diac\", \"IDE\"]"));
 		assertThrowsExactly(IllegalArgumentException.class,
 				() -> new TypedValueConverter(arrayType).toValue("[illegal, \"IDE\"]"));
+	}
+
+	@Test
+	void toValueStrictRealArrayTest() {
+		final DataType arrayType = TypeDeclarationParser.parseTypeDeclaration(ElementaryTypes.REAL, "0..1");
+		assertEquals(List.of(BigDecimal.valueOf(17.0), BigDecimal.valueOf(4.0)),
+				new TypedValueConverter(arrayType).toValue("[17.0, 4.0]"));
+		assertEquals(List.of(BigDecimal.valueOf(17.0), BigDecimal.valueOf(4.0)),
+				new TypedValueConverter(arrayType, true).toValue("[17.0, 4.0]"));
+		assertEquals(List.of(BigDecimal.valueOf(17.0), BigInteger.valueOf(4)),
+				new TypedValueConverter(arrayType).toValue("[17.0, 4]"));
+		assertThrowsExactly(IllegalArgumentException.class,
+				() -> new TypedValueConverter(arrayType, true).toValue("[17.0, 4]"));
 	}
 
 	@Test
@@ -288,6 +348,23 @@ class TypedValueConverterTest {
 	}
 
 	@Test
+	void toValueStrictRealStructTest() {
+		final StructuredType structType = DataFactory.eINSTANCE.createStructuredType();
+		structType.setName("TestStruct");
+		structType.getMemberVariables().add(createVarDeclaration("a", ElementaryTypes.LREAL));
+		structType.getMemberVariables().add(createVarDeclaration("b", ElementaryTypes.LREAL));
+		typeLibrary.addTypeEntry(new DataTypeEntryMock(structType, typeLibrary, null));
+		assertEquals(Map.of("a", BigDecimal.valueOf(17.0), "b", BigDecimal.valueOf(4.0)),
+				new TypedValueConverter(structType).toValue("(a:=17.0,b:=4.0)"));
+		assertEquals(Map.of("a", BigDecimal.valueOf(17.0), "b", BigInteger.valueOf(4)),
+				new TypedValueConverter(structType).toValue("(a:=17.0,b:=4)"));
+		assertEquals(Map.of("a", BigDecimal.valueOf(17.0), "b", BigDecimal.valueOf(4.0)),
+				new TypedValueConverter(structType, true).toValue("(a:=17.0,b:=4.0)"));
+		assertThrowsExactly(IllegalArgumentException.class,
+				() -> new TypedValueConverter(structType, true).toValue("(a:=17.0,b:=4)"));
+	}
+
+	@Test
 	void toValueEnumTest() {
 		final EnumeratedType enumType = DataFactory.eINSTANCE.createEnumeratedType();
 		enumType.setName("TestEnum");
@@ -300,6 +377,45 @@ class TypedValueConverterTest {
 		assertEquals(blue, new TypedValueConverter(enumType).toValue("TestEnum#blue"));
 		assertEquals(green,
 				new TypedValueConverter(GenericTypes.ANY, typeLibrary.getDataTypeLibrary()).toValue("TestEnum#green"));
+	}
+
+	@Test
+	void toValueDerivedTest() {
+		final DirectlyDerivedType derivedType = DataFactory.eINSTANCE.createDirectlyDerivedType();
+		derivedType.setName("TestDerived");
+		derivedType.setBaseType(ElementaryTypes.SINT);
+		typeLibrary.addTypeEntry(new DataTypeEntryMock(derivedType, typeLibrary, null));
+		assertEquals(BigInteger.valueOf(17), new TypedValueConverter(derivedType).toValue("17"));
+		assertThrowsExactly(IllegalArgumentException.class, () -> new TypedValueConverter(derivedType).toValue("1000"));
+		derivedType.setBaseType(ElementaryTypes.TIME);
+		assertEquals(Duration.ofSeconds(17), new TypedValueConverter(derivedType).toValue("T#17s"));
+		assertThrowsExactly(IllegalArgumentException.class, () -> new TypedValueConverter(derivedType).toValue("1s"));
+	}
+
+	static Stream<Arguments> derivedDateTimeValues() {
+		return Stream.of(//
+				arguments(ElementaryTypes.TIME, Duration.ofSeconds(1), "T#1s"), //
+				arguments(ElementaryTypes.LTIME, Duration.ofSeconds(1), "LT#1s"), //
+				arguments(ElementaryTypes.DATE, LocalDate.of(2017, 4, 21), "D#2017-04-21"), //
+				arguments(ElementaryTypes.LDATE, LocalDate.of(2017, 4, 21), "LD#2017-04-21"), //
+				arguments(ElementaryTypes.TIME_OF_DAY, LocalTime.of(21, 4, 17), "TOD#21:04:17"), //
+				arguments(ElementaryTypes.LTIME_OF_DAY, LocalTime.of(21, 4, 17), "LTOD#21:04:17"), //
+				arguments(ElementaryTypes.DATE_AND_TIME, LocalDateTime.of(2017, 4, 21, 21, 4, 17),
+						"DT#2017-04-21-21:04:17"), //
+				arguments(ElementaryTypes.LDATE_AND_TIME, LocalDateTime.of(2017, 4, 21, 21, 4, 17),
+						"LDT#2017-04-21-21:04:17") //
+		);
+	}
+
+	@ParameterizedTest
+	@MethodSource("derivedDateTimeValues")
+	void derivedDateTimeSerialization(final DataType baseType, final Object value, final String expected) {
+		final DirectlyDerivedType derivedType = DataFactory.eINSTANCE.createDirectlyDerivedType();
+		derivedType.setName("Derived" + baseType.getName());
+		derivedType.setBaseType(baseType);
+		final TypedValueConverter converter = new TypedValueConverter(derivedType);
+		assertEquals(expected, converter.toString(value));
+		assertEquals(value, converter.toValue(expected));
 	}
 
 	public static VarDeclaration createVarDeclaration(final String name, final DataType type) {
