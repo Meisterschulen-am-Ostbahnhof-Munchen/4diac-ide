@@ -38,6 +38,7 @@ import org.eclipse.fordiac.ide.model.data.DataType;
 import org.eclipse.fordiac.ide.model.data.DirectlyDerivedType;
 import org.eclipse.fordiac.ide.model.data.ErrorDataType;
 import org.eclipse.fordiac.ide.model.datatype.helper.InternalAttributeDeclarations;
+import org.eclipse.fordiac.ide.model.datatype.helper.TypeDeclarationParser;
 import org.eclipse.fordiac.ide.model.errormarker.FordiacErrorMarker;
 import org.eclipse.fordiac.ide.model.eval.variable.VariableOperations;
 import org.eclipse.fordiac.ide.model.helpers.ImportHelper;
@@ -203,7 +204,8 @@ public class STAlgorithmInitialValueBuilderParticipant implements IXtextBuilderP
 		}
 		final List<Issue> issues = new ArrayList<>();
 		if (varDeclaration.getType() instanceof AnyType) {
-			if (varDeclaration.isArray()) {
+			if (varDeclaration.isArray()
+					&& !TypeDeclarationParser.isValidSimpleTypeDeclaration(varDeclaration.getArraySizeString())) {
 				validate(varDeclaration.getArraySize(), delta, typeUsageCollector, variableUsageValidator, issues,
 						context);
 				issues.replaceAll(issue -> ValidationUtil.convertToModelIssue(issue, varDeclaration.getArraySize()));
@@ -242,8 +244,8 @@ public class STAlgorithmInitialValueBuilderParticipant implements IXtextBuilderP
 		final List<Issue> issues = new ArrayList<>();
 		final LibraryElement featureType = STCoreUtil.getFeatureType(varDeclaration);
 		try {
-			new TypedValueConverter((DataType) featureType, true).toValue(value);
-		} catch (final Exception e) {
+			new TypedValueConverter((DataType) featureType, true).validate(value);
+		} catch (final Exception _) {
 			validate(varDeclaration.getValue(), delta, typeUsageCollector, variableUsageValidator, issues, context);
 			issues.replaceAll(issue -> ValidationUtil.convertToModelIssue(issue, varDeclaration.getValue()));
 		}
@@ -288,8 +290,8 @@ public class STAlgorithmInitialValueBuilderParticipant implements IXtextBuilderP
 
 		final List<Issue> issues = new ArrayList<>();
 		try {
-			new TypedValueConverter(featureType, attribute.getAttributeDeclaration() != null).toValue(value);
-		} catch (final Exception e) {
+			new TypedValueConverter(featureType, attribute.getAttributeDeclaration() != null).validate(value);
+		} catch (final Exception _) {
 			validate(attribute, delta, typeUsageCollector, variableUsageValidator, issues, context);
 			issues.replaceAll(issue -> ValidationUtil.convertToModelIssue(issue, attribute,
 					LibraryElementPackage.Literals.ATTRIBUTE__VALUE));
